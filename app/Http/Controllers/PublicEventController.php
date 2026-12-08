@@ -467,7 +467,34 @@ class PublicEventController extends Controller
             return $val === null || ($val !== '0' && $val !== false);
         });
 
-        return view('events.show', compact('event', 'globalEmailEnabled', 'globalWaEnabled'));
+        $invitationVerified = !$event->is_free || (bool) session('event_invitation_verified_' . $event->id, false);
+
+        return view('events.show', compact('event', 'globalEmailEnabled', 'globalWaEnabled', 'invitationVerified'));
+    }
+
+    public function verifyInvitation(Request $request, $slug)
+    {
+        $event = Event::where('slug', $slug)
+            ->whereIn('status', ['published', 'private', 'finished'])
+            ->firstOrFail();
+
+        if (!$event->is_free) {
+            return response()->json(['success' => true]);
+        }
+
+        $code = trim((string) $request->input('invitation_code', ''));
+        if (strtolower($code) !== 'identix99') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invitation code tidak valid. Silakan periksa kembali kode Anda.',
+            ], 422);
+        }
+
+        session(['event_invitation_verified_' . $event->id => true]);
+
+        return response()->json([
+            'success' => true,
+        ]);
     }
 
     public function checkout(Request $request, $slug)
