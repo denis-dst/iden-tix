@@ -37,15 +37,15 @@ class DashboardController extends Controller
         // Reuse in-memory events collection for dropdown options to eliminate duplicate query
         $eventOptions = $events->map(fn ($e) => (object) ['id' => $e->id, 'name' => $e->name]);
 
-        // Sold tickets statistics synchronized with organizer/transactions (strictly published events)
+        // Sold tickets statistics synchronized with organizer/transactions (active published & private events)
         $categoriesQuery = TicketCategory::where('tenant_id', $tenantId)
-            ->whereHas('event', fn ($q) => $q->where('status', 'published'))
+            ->whereHas('event', fn ($q) => $q->whereIn('status', ['published', 'private']))
             ->when($selectedEventId, fn ($q) => $q->where('event_id', $selectedEventId));
 
         $allCategories = $categoriesQuery->get(['id', 'quota']);
 
         $soldByCategory = Ticket::where('tenant_id', $tenantId)
-            ->whereHas('event', fn ($q) => $q->where('status', 'published'))
+            ->whereHas('event', fn ($q) => $q->whereIn('status', ['published', 'private']))
             ->when($selectedEventId, fn ($q) => $q->where('event_id', $selectedEventId))
             ->whereIn('status', ['sold', 'redeemed'])
             ->whereHas('transaction', function ($q) {
