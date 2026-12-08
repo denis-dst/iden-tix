@@ -20,7 +20,7 @@ class EventProviderController extends Controller
             $query->where('tenant_id', auth()->user()->tenant_id);
         }
 
-        $events = $query->where('status', 'published')
+        $events = $query->whereIn('status', ['published', 'private'])
             ->orderBy('event_start_date', 'desc')
             ->get();
             

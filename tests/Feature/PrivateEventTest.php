@@ -188,4 +188,41 @@ class PrivateEventTest extends TestCase
             'status' => 'private',
         ]);
     }
+
+    public function test_mobile_api_events_includes_private_events_for_gate_and_redeem_staff()
+    {
+        Role::firstOrCreate(['name' => 'Petugas Gate', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'Petugas Loket', 'guard_name' => 'web']);
+
+        $draftEvent = Event::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Event Draft Tidak Tampil',
+            'slug' => 'event-draft-tidak-tampil',
+            'type' => 'concert',
+            'event_start_date' => Carbon::now()->addDays(12),
+            'event_end_date' => Carbon::now()->addDays(12)->addHours(3),
+            'venue' => 'Draft Hall',
+            'city' => 'Jakarta',
+            'status' => 'draft',
+            'is_free' => false,
+            'security_code' => '111222',
+            'purchase_flow' => 'evoucher',
+        ]);
+
+        $gateStaff = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $gateStaff->assignRole('Petugas Gate');
+
+        $redeemStaff = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $redeemStaff->assignRole('Petugas Loket');
+
+        foreach ([$gateStaff, $redeemStaff] as $staff) {
+            $response = $this->actingAs($staff, 'sanctum')->getJson('/api/events');
+
+            $response->assertStatus(200);
+            $names = collect($response->json())->pluck('name')->all();
+            $this->assertContains($this->publishedEvent->name, $names);
+            $this->assertContains($this->privateEvent->name, $names);
+            $this->assertNotContains($draftEvent->name, $names);
+        }
+    }
 }
