@@ -253,7 +253,7 @@ class KioskController extends Controller
             'return_url' => route('checkout.success', $referenceNo),
             'redirect_url' => route('checkout.success', $referenceNo),
             'payment_method' => 'QRIS',
-            'payment_channel' => config('services.wago.payment_channel'),
+            'payment_channel' => config('services.wago.payment_channel') ?: 'QRIS',
         ], [
             'name' => $validated['customer_name'],
             'email' => $validated['customer_email'],
@@ -269,23 +269,47 @@ class KioskController extends Controller
             ], 400);
         }
 
-        // Prefer raw QRIS EMV string if returned by gateway, otherwise use WAGO payment URL
-        $rawData = $wagoResult['raw']['data'] ?? [];
-        $qrisDataString = $rawData['qris_string']
-            ?? $rawData['qr_string']
-            ?? $rawData['qris']
-            ?? $rawData['qr_content']
-            ?? ($wagoResult['payment_url'] ?? null);
+        // POST /api/order returns order_token & checkout_url; real EMVCo qris_string is fetched via GET /api/order?id=...
+        $qrisDataString = $wagoResult['qris_string'] ?? null;
+        $nominalUnik = $wagoResult['nominal_unik'] ?? $totalAmount;
+        $statusResult = null;
 
         if (empty($qrisDataString)) {
+            $statusResult = $wagoService->checkTransactionStatus($referenceNo);
+            if (!empty($statusResult['qris_string'])) {
+                $qrisDataString = $statusResult['qris_string'];
+            }
+            if (!empty($statusResult['nominal_unik'])) {
+                $nominalUnik = $statusResult['nominal_unik'];
+            }
+
+            if (empty($qrisDataString)) {
+                usleep(350000);
+                $statusResult = $wagoService->checkTransactionStatus($referenceNo);
+                if (!empty($statusResult['qris_string'])) {
+                    $qrisDataString = $statusResult['qris_string'];
+                }
+                if (!empty($statusResult['nominal_unik'])) {
+                    $nominalUnik = $statusResult['nominal_unik'];
+                }
+            }
+        }
+
+        if (empty($qrisDataString)) {
+            Log::warning('Kiosk checkout: WAGO did not return qris_string', [
+                'reference_no' => $referenceNo,
+                'wago_result' => $wagoResult,
+                'status_result' => $statusResult,
+            ]);
             $transaction->update(['payment_status' => 'failed']);
 
             return response()->json([
                 'success' => false,
-                'message' => 'Data QRIS tidak tersedia dari payment gateway.',
+                'message' => 'Gagal mendapatkan kode QRIS dari WAGO. Pastikan metode QRIS aktif pada akun WAGO.',
             ], 400);
         }
 
+        $displayAmount = (int) ($nominalUnik ?: $totalAmount);
         $qrSvg = QrCode::format('svg')
             ->size(280)
             ->errorCorrection('H')
@@ -295,8 +319,8 @@ class KioskController extends Controller
             'success' => true,
             'reference_no' => $referenceNo,
             'transaction_id' => $transaction->id,
-            'total_amount' => $totalAmount,
-            'formatted_total' => 'Rp ' . number_format($totalAmount, 0, ',', '.'),
+            'total_amount' => $displayAmount,
+            'formatted_total' => 'Rp ' . number_format($displayAmount, 0, ',', '.'),
             'payment_url' => $wagoResult['payment_url'] ?? null,
             'qr_svg' => (string) $qrSvg,
             'qris_data' => $qrisDataString,

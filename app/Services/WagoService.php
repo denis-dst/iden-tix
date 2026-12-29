@@ -101,7 +101,24 @@ class WagoService
         $callbackUrl = $transactionDetails['callback_url']
             ?? (function_exists('route') ? route('wago.notification') : null);
 
-        if (!empty($callbackUrl)) {
+        $isPublicUrl = static function (?string $url): bool {
+            if (empty($url)) {
+                return false;
+            }
+            $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+            if (empty($host) || $host === 'localhost' || $host === '127.0.0.1' || $host === '::1') {
+                return false;
+            }
+            if (str_ends_with($host, '.test') || str_ends_with($host, '.local') || str_ends_with($host, '.localhost')) {
+                return false;
+            }
+            if (filter_var($host, FILTER_VALIDATE_IP) && !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return false;
+            }
+            return true;
+        };
+
+        if ($isPublicUrl($callbackUrl)) {
             if (!str_contains($callbackUrl, 'order_id=') && !str_contains($callbackUrl, 'ref=')) {
                 $separator = str_contains($callbackUrl, '?') ? '&' : '?';
                 $callbackUrl .= $separator . 'order_id=' . urlencode((string) $orderId) . '&ref=' . urlencode((string) $orderId);
@@ -113,22 +130,22 @@ class WagoService
             $payload['notify_url']   = $callbackUrl;
         }
 
-        if (!empty($transactionDetails['return_url'])) {
+        if (!empty($transactionDetails['return_url']) && $isPublicUrl($transactionDetails['return_url'])) {
             $payload['return_url'] = $transactionDetails['return_url'];
             $payload['returnUrl']  = $transactionDetails['return_url'];
         }
 
-        if (!empty($transactionDetails['redirect_url'])) {
+        if (!empty($transactionDetails['redirect_url']) && $isPublicUrl($transactionDetails['redirect_url'])) {
             $payload['redirect_url'] = $transactionDetails['redirect_url'];
             $payload['redirectUrl']  = $transactionDetails['redirect_url'];
         }
 
-        if (!empty($transactionDetails['cancel_url'])) {
+        if (!empty($transactionDetails['cancel_url']) && $isPublicUrl($transactionDetails['cancel_url'])) {
             $payload['cancel_url'] = $transactionDetails['cancel_url'];
             $payload['cancelUrl']  = $transactionDetails['cancel_url'];
         }
 
-        if (!empty($transactionDetails['back_url'])) {
+        if (!empty($transactionDetails['back_url']) && $isPublicUrl($transactionDetails['back_url'])) {
             $payload['back_url'] = $transactionDetails['back_url'];
             $payload['backUrl']  = $transactionDetails['back_url'];
         }
@@ -181,6 +198,7 @@ class WagoService
                     'order_token' => $orderToken,
                     'order_id' => $orderId,
                     'nominal_unik' => $data['nominal_unik'] ?? $nominal,
+                    'qris_string' => $response['qris_string'] ?? $data['qris_string'] ?? $data['payment_code'] ?? $data['qr_string'] ?? null,
                     'status' => $data['status'] ?? 'PENDING',
                     'raw' => $response,
                 ];
@@ -291,6 +309,8 @@ class WagoService
                     'is_failed' => $isFailed,
                     'is_pending' => ($internalStatus === 'pending'),
                     'nominal_unik' => $data['nominal_unik'] ?? $data['data']['nominal_unik'] ?? null,
+                    'admin_fee' => $data['admin_fee'] ?? $data['data']['admin_fee'] ?? null,
+                    'qris_string' => $data['qris_string'] ?? $data['data']['qris_string'] ?? $data['payment_code'] ?? $data['data']['payment_code'] ?? $data['qr_string'] ?? $data['data']['qr_string'] ?? null,
                     'sn' => $data['sn'] ?? $data['data']['sn'] ?? null,
                     'paid_at' => $data['paidAt'] ?? $data['paid_at'] ?? $data['data']['paidAt'] ?? $data['data']['paid_at'] ?? null,
                     'raw' => $data,
