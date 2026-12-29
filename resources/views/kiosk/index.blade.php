@@ -829,17 +829,6 @@
             100% { transform: scale(0.9); opacity: 0.6; }
         }
 
-        .btn-test-pay {
-            background: #334155;
-            color: #f1f5f9;
-            border: 1px dashed #64748b;
-            border-radius: 8px;
-            padding: 8px 16px;
-            font-size: 12px;
-            font-weight: 700;
-            cursor: pointer;
-            margin-top: 10px;
-        }
 
         /* Photo Confirmation (Screen 06) */
         .check-icon-large {
@@ -1844,11 +1833,6 @@
                 <div class="pulsing-dot"></div>
                 <span id="waitingStatusText">Menunggu konfirmasi pembayaran...</span>
             </div>
-
-            <!-- Testing helper for demo kiosk -->
-            <button type="button" class="btn-test-pay" id="btnSimulatePay" onclick="simulatePaymentSuccess()">
-                &check; Simulasi Bayar Instan (Test Mode)
-            </button>
         </div>
 
         <!-- ==========================================
@@ -2325,7 +2309,6 @@
         routes: {
             checkout: '{{ route('kiosk.checkout', $tenant->slug) }}',
             status: '{{ url('kiosk/' . $tenant->slug . '/status') }}',
-            simulatePay: '{{ url('kiosk/' . $tenant->slug . '/simulate-pay') }}',
             printThermal: '{{ url('kiosk/' . $tenant->slug . '/print') }}',
             savePhoto: '{{ route('kiosk.photo.save', $tenant->slug) }}',
             redeemLookup: '{{ route('kiosk.redeem.lookup', $tenant->slug) }}',
@@ -2930,13 +2913,6 @@
                 kioskState.transaction = data;
                 kioskState.isPaid = false;
                 kioskState.isProcessingPayment = false;
-                const btnSimulate = document.getElementById('btnSimulatePay');
-                if (btnSimulate) {
-                    btnSimulate.disabled = false;
-                    btnSimulate.style.opacity = '1';
-                    btnSimulate.style.cursor = 'pointer';
-                    btnSimulate.innerHTML = '&check; Simulasi Bayar Instan (Test Mode)';
-                }
                 const waitEl = document.getElementById('waitingStatusText');
                 if (waitEl) waitEl.innerText = 'Menunggu konfirmasi pembayaran...';
 
@@ -2970,78 +2946,24 @@
                 if (data.paid) {
                     clearInterval(kioskState.pollInterval);
                     onPaymentSuccess(data);
+                } else if (data.status === 'expired' || data.status === 'failed') {
+                    clearInterval(kioskState.pollInterval);
+                    clearInterval(kioskState.timerInterval);
+                    const waitEl = document.getElementById('waitingStatusText');
+                    if (waitEl) {
+                        waitEl.innerText = data.status === 'expired'
+                            ? 'Waktu pembayaran QRIS telah habis.'
+                            : 'Pembayaran QRIS gagal atau dibatalkan.';
+                    }
+                    alert(data.status === 'expired'
+                        ? 'Waktu pembayaran QRIS telah kedaluwarsa. Silakan ulangi pemesanan.'
+                        : 'Pembayaran gagal atau dibatalkan. Silakan ulangi pemesanan.');
+                    goToScreen(1);
                 }
             } catch (e) {
                 console.warn('Status poll warning:', e);
             }
         }, 2500);
-    }
-
-    // Simulate Payment Success (Test Mode Button)
-    async function simulatePaymentSuccess() {
-        if (!kioskState.transaction || !kioskState.transaction.reference_no) {
-            alert('Belum ada transaksi aktif.');
-            return;
-        }
-
-        // Prevent double click or concurrent execution
-        if (kioskState.isProcessingPayment || kioskState.isPaid) {
-            return;
-        }
-        kioskState.isProcessingPayment = true;
-
-        const btn = document.getElementById('btnSimulatePay');
-        const originalText = btn ? btn.innerHTML : '&check; Simulasi Bayar Instan (Test Mode)';
-        if (btn) {
-            btn.disabled = true;
-            btn.style.opacity = '0.65';
-            btn.style.cursor = 'not-allowed';
-            btn.innerHTML = '<span style="display:inline-block; animation: spin 1s linear infinite; margin-right: 6px;">&#9696;</span> Memproses Pembayaran...';
-        }
-
-        // Stop polling immediately while processing simulation
-        if (kioskState.pollInterval) {
-            clearInterval(kioskState.pollInterval);
-            kioskState.pollInterval = null;
-        }
-
-        try {
-            const res = await fetch(`${KIOSK_CONFIG.routes.simulatePay}/${kioskState.transaction.reference_no}`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                }
-            });
-            const data = await res.json();
-            if (data.success) {
-                onPaymentSuccess(data);
-            } else {
-                alert(data.message || 'Pembayaran gagal diproses.');
-                if (!kioskState.isPaid) {
-                    kioskState.isProcessingPayment = false;
-                    if (btn) {
-                        btn.disabled = false;
-                        btn.style.opacity = '1';
-                        btn.style.cursor = 'pointer';
-                        btn.innerHTML = originalText;
-                    }
-                    startPaymentPolling(kioskState.transaction.reference_no);
-                }
-            }
-        } catch (e) {
-            console.error('Simulate payment error:', e);
-            if (!kioskState.isPaid) {
-                kioskState.isProcessingPayment = false;
-                if (btn) {
-                    btn.disabled = false;
-                    btn.style.opacity = '1';
-                    btn.style.cursor = 'pointer';
-                    btn.innerHTML = originalText;
-                }
-                startPaymentPolling(kioskState.transaction.reference_no);
-            }
-        }
     }
 
     // Escape HTML utility for dynamic print & DOM rendering

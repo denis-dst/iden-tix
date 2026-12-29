@@ -244,22 +244,48 @@ class KioskController extends Controller
             ]),
         ]);
 
-        // Create WAGO QRIS Payment
+        // Create WAGO QRIS Payment (Live)
         $wagoService = new WagoService();
         $wagoResult = $wagoService->createPayment([
             'order_id' => $referenceNo,
             'nominal' => $totalAmount,
             'callback_url' => route('wago.notification'),
             'return_url' => route('checkout.success', $referenceNo),
+            'redirect_url' => route('checkout.success', $referenceNo),
             'payment_method' => 'QRIS',
+            'payment_channel' => config('services.wago.payment_channel'),
         ], [
             'name' => $validated['customer_name'],
             'email' => $validated['customer_email'],
             'phone' => $phone,
         ]);
 
-        // Generate base64 QR code image for kiosk screen
-        $qrisDataString = $wagoResult['payment_url'] ?? $referenceNo;
+        if (!($wagoResult['success'] ?? false)) {
+            $transaction->update(['payment_status' => 'failed']);
+
+            return response()->json([
+                'success' => false,
+                'message' => $wagoResult['message'] ?? 'Gagal membuat pembayaran QRIS.',
+            ], 400);
+        }
+
+        // Prefer raw QRIS EMV string if returned by gateway, otherwise use WAGO payment URL
+        $rawData = $wagoResult['raw']['data'] ?? [];
+        $qrisDataString = $rawData['qris_string']
+            ?? $rawData['qr_string']
+            ?? $rawData['qris']
+            ?? $rawData['qr_content']
+            ?? ($wagoResult['payment_url'] ?? null);
+
+        if (empty($qrisDataString)) {
+            $transaction->update(['payment_status' => 'failed']);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Data QRIS tidak tersedia dari payment gateway.',
+            ], 400);
+        }
+
         $qrSvg = QrCode::format('svg')
             ->size(280)
             ->errorCorrection('H')
@@ -278,7 +304,7 @@ class KioskController extends Controller
     }
 
     /**
-     * Poll transaction status from Kiosk.
+     * Poll transaction status from Kiosk (checks local DB and live WAGO API).
      */
     public function checkStatus(Request $request, string $tenant_slug, string $reference)
     {
@@ -290,6 +316,32 @@ class KioskController extends Controller
                 'paid' => false,
                 'message' => 'Transaksi tidak ditemukan.',
             ], 404);
+        }
+
+        // Actively verify live status with WAGO API while still pending
+        if ($transaction->payment_status === 'pending' && !empty(config('services.wago.api_key'))) {
+            $wagoService = new WagoService();
+            $checkResult = $wagoService->checkTransactionStatus($reference);
+
+            if (!empty($checkResult['success'])) {
+                if (!empty($checkResult['is_paid'])) {
+                    DB::transaction(function () use ($transaction) {
+                        $locked = Transaction::where('id', $transaction->id)->lockForUpdate()->first();
+                        if ($locked && $locked->payment_status !== 'paid') {
+                            $locked->update([
+                                'payment_status' => 'paid',
+                                'payment_method' => 'QRIS (WAGO)',
+                                'paid_at' => $locked->paid_at ?: now(),
+                            ]);
+                        }
+                    });
+                    $transaction->refresh();
+                } elseif (!empty($checkResult['is_failed'])) {
+                    $newStatus = ($checkResult['internal_status'] ?? '') === 'expired' ? 'expired' : 'failed';
+                    $transaction->update(['payment_status' => $newStatus]);
+                    $transaction->refresh();
+                }
+            }
         }
 
         // If paid, ensure tickets are generated and email sent
@@ -312,44 +364,6 @@ class KioskController extends Controller
             'quantity' => $transaction->quantity,
             'tickets' => $tickets,
         ]);
-    }
-
-    /**
-     * Simulate payment success for Kiosk testing.
-     */
-    public function simulatePayment(Request $request, string $tenant_slug, string $reference)
-    {
-        return DB::transaction(function () use ($reference) {
-            $transaction = Transaction::where('reference_no', $reference)->with('event')->lockForUpdate()->firstOrFail();
-
-            if ($transaction->payment_status !== 'paid') {
-                $transaction->update([
-                    'payment_status' => 'paid',
-                    'paid_at' => now(),
-                    'payment_method' => 'QRIS (Simulasi)',
-                ]);
-
-                $this->issueTicketsForTransaction($transaction);
-            }
-
-            $tickets = $this->formatTicketsForKiosk($transaction);
-
-            return response()->json([
-                'success' => true,
-                'status' => 'paid',
-                'paid' => true,
-                'reference_no' => $transaction->reference_no,
-                'transaction_id' => $transaction->id,
-                'customer_name' => $transaction->customer_name,
-                'customer_email' => $transaction->customer_email,
-                'customer_phone' => $transaction->customer_phone,
-                'paid_at_formatted' => $transaction->paid_at ? $transaction->paid_at->format('d M Y H:i') : ($transaction->created_at ? $transaction->created_at->format('d M Y H:i') : now()->format('d M Y H:i')),
-                'purchase_flow' => $transaction->event->purchase_flow ?? 'redeem',
-                'quantity' => $transaction->quantity,
-                'tickets' => $tickets,
-                'message' => 'Pembayaran simulasi berhasil diverifikasi.',
-            ]);
-        });
     }
 
     /**
@@ -742,7 +756,7 @@ class KioskController extends Controller
     /**
      * Issue tickets and send notification upon successful payment.
      */
-    protected function issueTicketsForTransaction(Transaction $transaction): void
+    public function issueTicketsForTransaction(Transaction $transaction): void
     {
         if ($transaction->tickets()->exists()) {
             return;

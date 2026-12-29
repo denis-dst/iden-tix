@@ -99,7 +99,6 @@ Route::prefix('kiosk')->name('kiosk.')->group(function () {
     Route::get('/{tenant_slug}/match/{event_slug}', [App\Http\Controllers\Kiosk\KioskController::class, 'index'])->name('match');
     Route::post('/{tenant_slug}/checkout', [App\Http\Controllers\Kiosk\KioskController::class, 'checkout'])->name('checkout');
     Route::get('/{tenant_slug}/status/{reference}', [App\Http\Controllers\Kiosk\KioskController::class, 'checkStatus'])->name('status');
-    Route::post('/{tenant_slug}/simulate-pay/{reference}', [App\Http\Controllers\Kiosk\KioskController::class, 'simulatePayment'])->name('simulate-pay');
     Route::get('/{tenant_slug}/print/{reference}', [App\Http\Controllers\Kiosk\KioskController::class, 'printThermal'])->name('print');
     Route::post('/{tenant_slug}/photo/save', [App\Http\Controllers\Kiosk\KioskController::class, 'savePhoto'])->name('photo.save');
     Route::post('/{tenant_slug}/redeem/lookup', [App\Http\Controllers\Kiosk\KioskController::class, 'redeemLookup'])->name('redeem.lookup');

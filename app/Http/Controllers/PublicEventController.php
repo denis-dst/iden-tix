@@ -382,6 +382,11 @@ class PublicEventController extends Controller
             return;
         }
 
+        if ($transaction->channel === 'kiosk') {
+            app(\App\Http\Controllers\Kiosk\KioskController::class)->issueTicketsForTransaction($transaction);
+            return;
+        }
+
         // Collect created tickets OUTSIDE the closure so we can notify after commit
         $createdTickets = [];
 
