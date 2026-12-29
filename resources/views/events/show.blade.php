@@ -75,9 +75,43 @@
     $isWaNotifEnabled = $waSetting === null || ($waSetting !== '0' && $waSetting !== false);
 @endphp
 </head>
-<body class="text-slate-800" x-data="{
+<body class="text-slate-800" :class="{ 'overflow-hidden': isFreeEvent && !invitationUnlocked }" x-data="{
     isEventFinished: {{ $event->status === 'finished' ? 'true' : 'false' }},
     isFreeEvent: {{ $event->is_free ? 'true' : 'false' }},
+    invitationUnlocked: {{ ($invitationVerified ?? (!$event->is_free)) ? 'true' : 'false' }},
+    invitationCodeInput: '',
+    invitationError: '',
+    isVerifyingInvitation: false,
+    async verifyInvitationCode() {
+        this.invitationError = '';
+        const code = (this.invitationCodeInput || '').trim();
+        if (!code) {
+            this.invitationError = 'Silakan masukkan invitation code terlebih dahulu.';
+            return;
+        }
+        this.isVerifyingInvitation = true;
+        try {
+            const response = await fetch('{{ route("events.verify-invitation", $event->slug) }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({ invitation_code: code })
+            });
+            const data = await response.json();
+            if (response.ok && data.success) {
+                this.invitationUnlocked = true;
+            } else {
+                this.invitationError = data.message || 'Invitation code tidak valid.';
+            }
+        } catch (e) {
+            this.invitationError = 'Terjadi kesalahan jaringan. Silakan coba lagi.';
+        } finally {
+            this.isVerifyingInvitation = false;
+        }
+    },
     attendeeGenderType: '{{ $event->getAttendeeGenderSetting() }}',
     umrohQuestionEnabled: {{ $event->umroh_question_enabled ? 'true' : 'false' }},
     customFields: @js($event->getCustomFields()),
@@ -1750,6 +1784,58 @@
                 <button @click="showModalSK = false" class="px-8 py-3 bg-orange-600 text-white rounded-xl font-bold hover:bg-orange-700 transition shadow-lg shadow-orange-200">
                     Saya Mengerti
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Invitation Code (Free Event Mode) -->
+    <div x-show="isFreeEvent && !invitationUnlocked"
+         x-cloak
+         class="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md">
+        <div class="bg-white w-full max-w-md rounded-[2rem] shadow-2xl overflow-hidden border border-slate-100">
+            <div class="p-8 text-center">
+                <div class="w-16 h-16 bg-orange-50 text-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                </div>
+                <h3 class="text-2xl font-black text-slate-900 font-outfit mb-2">Invitation Code</h3>
+                <p class="text-sm text-slate-500 mb-6 leading-relaxed">
+                    Masukkan invitation code untuk membuka halaman event <span class="font-semibold text-slate-700">{{ $event->name }}</span>.
+                </p>
+
+                <form @submit.prevent="verifyInvitationCode()" class="space-y-4 text-left">
+                    <div>
+                        <label for="invitation_code_input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                            Kode Undangan
+                        </label>
+                        <input id="invitation_code_input"
+                               type="text"
+                               x-model="invitationCodeInput"
+                               @input="invitationError = ''"
+                               placeholder="Masukkan invitation code..."
+                               autocomplete="off"
+                               autofocus
+                               class="w-full px-4 py-3.5 rounded-xl border border-slate-200 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none text-slate-800 font-semibold transition">
+                        <p x-show="invitationError" x-text="invitationError" class="mt-2 text-xs font-semibold text-rose-600"></p>
+                    </div>
+
+                    <button type="submit"
+                            :disabled="isVerifyingInvitation"
+                            class="w-full py-3.5 px-6 rounded-xl font-extrabold text-sm shadow-lg transition disabled:opacity-60 disabled:cursor-not-allowed">
+                        <span x-show="!isVerifyingInvitation">Buka Event</span>
+                        <span x-show="isVerifyingInvitation">Memeriksa...</span>
+                    </button>
+                </form>
+
+                <div class="mt-5 pt-4 border-t border-slate-100">
+                    <a href="{{ url('/') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                        </svg>
+                        Kembali ke Beranda
+                    </a>
+                </div>
             </div>
         </div>
     </div>

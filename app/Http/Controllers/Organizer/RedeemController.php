@@ -15,7 +15,7 @@ class RedeemController extends Controller
     {
         $tenantId = auth()->user()->tenant_id;
         $events = Event::where('tenant_id', $tenantId)
-            ->where('status', 'published')
+            ->whereIn('status', ['published', 'private'])
             ->select(['id', 'name', 'slug', 'venue', 'city', 'event_start_date', 'background_image'])
             ->orderBy('event_start_date', 'desc')
             ->get();

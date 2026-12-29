@@ -32,6 +32,7 @@ Route::match(['get', 'post'], '/', function () {
 });
 
 Route::get('/event/{slug}', [PublicEventController::class, 'show'])->name('events.show');
+Route::post('/event/{slug}/verify-invitation', [PublicEventController::class, 'verifyInvitation'])->name('events.verify-invitation');
 Route::get('/promo/validate', [PublicEventController::class, 'validatePromo'])->name('promo.validate');
 Route::post('/event/{slug}/checkout', [PublicEventController::class, 'checkout'])->name('checkout.process');
 Route::any('/wago/notification', [PublicEventController::class, 'handleWagoNotification'])->name('wago.notification');

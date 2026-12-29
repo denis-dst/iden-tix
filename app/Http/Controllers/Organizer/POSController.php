@@ -44,8 +44,8 @@ class POSController extends Controller
     {
         $this->authorizeTenant($event);
 
-        if ($event->status !== 'published') {
-            return redirect()->route('organizer.pos.index')->with('error', 'Penjualan tiket POS hanya tersedia untuk event yang sudah dipublikasikan.');
+        if (!in_array($event->status, ['published', 'private'])) {
+            return redirect()->route('organizer.pos.index')->with('error', 'Penjualan tiket POS hanya tersedia untuk event yang aktif (published atau private).');
         }
 
         $validated = $request->validate([

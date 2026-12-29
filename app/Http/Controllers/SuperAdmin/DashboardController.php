@@ -35,7 +35,7 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        $active_events = Event::where('status', 'published')
+        $active_events = Event::whereIn('status', ['published', 'private'])
             ->with('tenant:id,name')
             ->withCount('tickets')
             ->orderBy('event_start_date', 'asc')
