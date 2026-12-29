@@ -295,36 +295,36 @@ class Event extends Model
         ]);
     }
 
-    public function getEffectiveHomeTeamNameAttribute(): string
+    public function getEffectiveHomeTeamNameAttribute(): ?string
     {
         if (!empty($this->home_team_name)) {
             return $this->home_team_name;
         }
 
         if (!empty($this->name)) {
-            $parts = preg_split('/\s+(?:vs|\-|VS|v|V)\s+/i', $this->name);
-            if (!empty($parts[0])) {
+            $parts = preg_split('/\s+(?:vs|VS|v|V)\s+/i', $this->name);
+            if (!empty($parts[0]) && !empty($parts[1])) {
                 return trim($parts[0]);
             }
         }
 
-        return 'PERSITA';
+        return null;
     }
 
-    public function getEffectiveAwayTeamNameAttribute(): string
+    public function getEffectiveAwayTeamNameAttribute(): ?string
     {
         if (!empty($this->away_team_name)) {
             return $this->away_team_name;
         }
 
         if (!empty($this->name)) {
-            $parts = preg_split('/\s+(?:vs|\-|VS|v|V)\s+/i', $this->name);
+            $parts = preg_split('/\s+(?:vs|VS|v|V)\s+/i', $this->name);
             if (!empty($parts[1])) {
                 return trim($parts[1]);
             }
         }
 
-        return 'PERSIB';
+        return null;
     }
 
     public function getEffectiveHomeTeamLogoUrlAttribute(): ?string

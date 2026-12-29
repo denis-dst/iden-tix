@@ -1582,7 +1582,7 @@
             @if(!empty($event->name))
                 <div class="welcome-match-pill">
                     <span style="width: 7px; height: 7px; border-radius: 50%; background: #22c55e;"></span>
-                    <span>{{ $event->effective_home_team_name }} VS {{ $event->effective_away_team_name }}</span>
+                    <span>{{ ($event->effective_home_team_name && $event->effective_away_team_name) ? ($event->effective_home_team_name . ' VS ' . $event->effective_away_team_name) : $event->name }}</span>
                 </div>
             @endif
             <h1 class="welcome-title">SELAMAT DATANG</h1>
@@ -1626,7 +1626,7 @@
              ========================================== -->
         <div class="kiosk-screen" id="screen02">
             <div class="match-card-header">
-                <h2 class="match-title">{{ $event->effective_home_team_name }} VS {{ $event->effective_away_team_name }}</h2>
+                <h2 class="match-title">{{ ($event->effective_home_team_name && $event->effective_away_team_name) ? ($event->effective_home_team_name . ' VS ' . $event->effective_away_team_name) : $event->name }}</h2>
                 <div class="match-info-meta">
                     {{ $event->event_start_date ? $event->event_start_date->translatedFormat('d F Y | H:i') . ' WIB' : '29 NOVEMBER 2026 | 19.00 WIB' }}
                     | {{ $event->venue ?? 'STADION INDOMILK ARENA' }}{{ $event->city ? ', ' . $event->city : '' }}
