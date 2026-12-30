@@ -450,7 +450,7 @@ class PublicEventController extends Controller
         $event = Event::where('slug', $slug)
             ->whereIn('status', ['published', 'private', 'finished'])
             ->with(['ticketCategories' => function($query) {
-                $query->where('is_active', true)->orderBy('price', 'asc');
+                $query->where('is_active', true)->public()->orderBy('price', 'asc');
             }, 'tenant'])
             ->firstOrFail();
 
@@ -654,7 +654,13 @@ class PublicEventController extends Controller
         }
 
         $category = TicketCategory::findOrFail($validated['ticket_category_id']);
-        
+
+        if ($category->isComplimentary()) {
+            $message = 'Kategori tiket ini hanya tersedia melalui penjualan langsung oleh tenant.';
+            if ($request->ajax() || $request->wantsJson()) return response()->json(['success' => false, 'message' => $message], 422);
+            return back()->with('error', $message);
+        }
+
         // Final Promo Validation (Backend)
         $promo = null;
         $discount = 0;
@@ -947,6 +953,10 @@ class PublicEventController extends Controller
         }
 
         $category = TicketCategory::findOrFail($validated['ticket_category_id']);
+
+        if ($category->isComplimentary()) {
+            return response()->json(['success' => false, 'message' => 'Kategori tiket ini hanya tersedia melalui penjualan langsung oleh tenant.'], 422);
+        }
 
         // Quota Check
         if ($category->sold_count + $validated['quantity'] > $category->quota) {

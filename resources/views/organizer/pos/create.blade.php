@@ -80,14 +80,22 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Kategori Tiket</label>
-                    <select name="ticket_category_id" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500 text-sm font-bold" required>
+                    <select name="ticket_category_id" id="pos-category-select" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500 text-sm font-bold" required>
                         <option value="">Pilih kategori</option>
                         @foreach($event->ticketCategories as $category)
-                            <option value="{{ $category->id }}" {{ old('ticket_category_id') == $category->id ? 'selected' : '' }}>
-                                {{ $category->name }} · Rp {{ number_format($category->price, 0, ',', '.') }}@if(($category->service_fee ?? 0) > 0) (+ Fee Rp {{ number_format($category->service_fee, 0, ',', '.') }})@endif · Sisa {{ max(0, $category->quota - $category->sold_count) }}
+                            <option value="{{ $category->id }}" data-type="{{ $category->type ?? 'regular' }}" {{ old('ticket_category_id') == $category->id ? 'selected' : '' }}>
+                                @if($category->isComplimentary())
+                                    [COMPLIMENTARY] {{ $category->name }} · Gratis · Sisa {{ max(0, $category->quota - $category->sold_count) }}
+                                @else
+                                    {{ $category->name }} · Rp {{ number_format($category->price, 0, ',', '.') }}@if(($category->service_fee ?? 0) > 0) (+ Fee Rp {{ number_format($category->service_fee, 0, ',', '.') }})@endif · Sisa {{ max(0, $category->quota - $category->sold_count) }}
+                                @endif
                             </option>
                         @endforeach
                     </select>
+                </div>
+
+                <div id="pos-complimentary-banner" class="hidden p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold leading-relaxed">
+                    <strong>Tiket Complimentary (Gratis Rp 0):</strong> Tidak memerlukan pembayaran. Masukkan data penerima dan E-Voucher akan otomatis dikirim ke email yang didaftarkan.
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -95,9 +103,9 @@
                         <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Jumlah</label>
                         <input type="number" name="quantity" value="{{ old('quantity', 1) }}" min="1" max="100" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500 font-bold" required>
                     </div>
-                    <div>
+                    <div id="pos-payment-method-wrap">
                         <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Metode Bayar</label>
-                        <select name="payment_method" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500 text-sm font-bold" required>
+                        <select name="payment_method" id="pos-payment-method" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500 text-sm font-bold" required>
                             <option value="Tunai" {{ old('payment_method', 'Tunai') === 'Tunai' ? 'selected' : '' }}>Tunai (Cash)</option>
                             <option value="QRIS" {{ old('payment_method') === 'QRIS' ? 'selected' : '' }}>QRIS (WAGO Payment)</option>
                         </select>
@@ -106,12 +114,12 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Nama Pembeli</label>
+                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Nama Pembeli / Penerima</label>
                         <input type="text" name="customer_name" value="{{ old('customer_name') }}" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">No HP</label>
-                        <input type="text" name="customer_phone" value="{{ old('customer_phone') }}" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500" required>
+                        <label id="pos-phone-label" class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">No HP</label>
+                        <input type="text" id="pos-phone-input" name="customer_phone" value="{{ old('customer_phone') }}" class="w-full rounded-xl border-slate-200 focus:border-orange-500 focus:ring-orange-500" required>
                     </div>
                 </div>
 
@@ -126,7 +134,7 @@
                     </div>
                 </div>
 
-                <button type="submit" class="w-full py-4 bg-orange-600 text-white rounded-xl font-black hover:bg-orange-700 transition shadow-lg shadow-orange-200 uppercase tracking-wider">
+                <button type="submit" id="pos-submit-btn" class="w-full py-4 bg-orange-600 text-white rounded-xl font-black hover:bg-orange-700 transition shadow-lg shadow-orange-200 uppercase tracking-wider">
                     Proses Transaksi
                 </button>
             </form>
@@ -156,6 +164,46 @@
             </aside>
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const categorySelect = document.getElementById('pos-category-select');
+            const banner = document.getElementById('pos-complimentary-banner');
+            const paymentWrap = document.getElementById('pos-payment-method-wrap');
+            const paymentSelect = document.getElementById('pos-payment-method');
+            const phoneLabel = document.getElementById('pos-phone-label');
+            const phoneInput = document.getElementById('pos-phone-input');
+            const submitBtn = document.getElementById('pos-submit-btn');
+
+            if (!categorySelect) return;
+
+            function syncPosUI() {
+                const opt = categorySelect.options[categorySelect.selectedIndex];
+                const isComp = opt && opt.dataset.type === 'complimentary';
+
+                if (banner) banner.classList.toggle('hidden', !isComp);
+                if (paymentWrap) paymentWrap.classList.toggle('hidden', isComp);
+                if (paymentSelect) {
+                    paymentSelect.required = !isComp;
+                    paymentSelect.disabled = isComp;
+                }
+                if (phoneLabel) phoneLabel.textContent = isComp ? 'No HP (Opsional)' : 'No HP';
+                if (phoneInput) phoneInput.required = !isComp;
+                if (submitBtn) {
+                    submitBtn.textContent = isComp ? 'Terbitkan & Kirim E-Voucher' : 'Proses Transaksi';
+                    submitBtn.classList.toggle('bg-emerald-600', isComp);
+                    submitBtn.classList.toggle('hover:bg-emerald-700', isComp);
+                    submitBtn.classList.toggle('shadow-emerald-200', isComp);
+                    submitBtn.classList.toggle('bg-orange-600', !isComp);
+                    submitBtn.classList.toggle('hover:bg-orange-700', !isComp);
+                    submitBtn.classList.toggle('shadow-orange-200', !isComp);
+                }
+            }
+
+            categorySelect.addEventListener('change', syncPosUI);
+            syncPosUI();
+        });
+    </script>
 
     @if(session('active_transaction_id'))
         <script>

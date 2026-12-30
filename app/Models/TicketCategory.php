@@ -11,11 +11,28 @@ class TicketCategory extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'event_id', 'tenant_id', 'name', 'description', 'price', 'service_fee', 'nik_restriction', 'nik_restriction_message', 'badge_text',
+        'event_id', 'tenant_id', 'name', 'type', 'description', 'price', 'service_fee', 'nik_restriction', 'nik_restriction_message', 'badge_text',
         'quota', 'sold_count', 'hex_color', 'category_image', 
         'background_image', 'layout_config', 'is_active', 
         'sale_start_at', 'sale_end_at', 'sort_order'
     ];
+
+    public function isComplimentary(): bool
+    {
+        return ($this->type ?? 'regular') === 'complimentary';
+    }
+
+    public function scopePublic($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('type')->orWhere('type', '!=', 'complimentary');
+        });
+    }
+
+    public function scopeComplimentary($query)
+    {
+        return $query->where('type', 'complimentary');
+    }
 
     protected $casts = [
         'price' => 'decimal:2',

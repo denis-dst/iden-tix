@@ -43,20 +43,32 @@
                             <input type="text" name="name" value="{{ old('name', $category->name) }}" required class="w-full rounded-xl border-gray-200 focus:border-purple-500 focus:ring-purple-500 transition px-4 py-3">
                         </div>
 
+                        @php $selectedType = old('type', $category->type ?? 'regular'); @endphp
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Tipe Tiket</label>
+                            <select name="type" id="category-type-select" class="w-full rounded-xl border-gray-200 focus:border-purple-500 focus:ring-purple-500 transition px-4 py-3 font-semibold text-gray-700">
+                                <option value="regular" {{ $selectedType === 'regular' ? 'selected' : '' }}>Regular (Tampil di Web Pembeli, Kiosk & Penjualan Langsung)</option>
+                                <option value="complimentary" {{ $selectedType === 'complimentary' ? 'selected' : '' }}>Complimentary (Hanya Penjualan Langsung Tenant)</option>
+                            </select>
+                            <p id="complimentary-note" class="{{ $selectedType === 'complimentary' ? '' : 'hidden' }} mt-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 leading-relaxed">
+                                Tiket Complimentary tidak tampil di halaman depan pembeli maupun Kiosk. Hanya muncul di menu Penjualan Langsung tenant, otomatis gratis (Rp 0), dan E-Voucher langsung dikirim ke email yang didaftarkan.
+                            </p>
+                        </div>
+
                         @if ($event->is_free)
                             <input type="hidden" name="price" value="0">
                             <input type="hidden" name="service_fee" value="0">
                         @endif
 
                         @if (!$event->is_free)
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div id="pricing-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-4 {{ $selectedType === 'complimentary' ? 'hidden' : '' }}">
                                 <div>
                                     <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Harga Tiket (IDR)</label>
-                                    <input type="number" name="price" value="{{ old('price', (int)$category->price) }}" required min="0" placeholder="0" class="w-full rounded-xl border-gray-200 focus:border-purple-500 focus:ring-purple-500 transition px-4 py-3">
+                                    <input type="number" id="price-input" name="price" value="{{ old('price', (int)$category->price) }}" {{ $selectedType === 'complimentary' ? '' : 'required' }} min="0" placeholder="0" class="w-full rounded-xl border-gray-200 focus:border-purple-500 focus:ring-purple-500 transition px-4 py-3">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Biaya Layanan (IDR)</label>
-                                    <input type="number" name="service_fee" value="{{ old('service_fee', (int)($category->service_fee ?? 0)) }}" min="0" placeholder="0" class="w-full rounded-xl border-gray-200 focus:border-purple-500 focus:ring-purple-500 transition px-4 py-3">
+                                    <input type="number" id="service-fee-input" name="service_fee" value="{{ old('service_fee', (int)($category->service_fee ?? 0)) }}" min="0" placeholder="0" class="w-full rounded-xl border-gray-200 focus:border-purple-500 focus:ring-purple-500 transition px-4 py-3">
                                     <p class="text-[10px] text-gray-400 mt-1">Biaya layanan per tiket (opsional, default: 0).</p>
                                 </div>
                             </div>
@@ -159,4 +171,32 @@
             </div>
         </form>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const typeSelect = document.getElementById('category-type-select');
+            const note = document.getElementById('complimentary-note');
+            const pricingFields = document.getElementById('pricing-fields');
+            const priceInput = document.getElementById('price-input');
+            const feeInput = document.getElementById('service-fee-input');
+
+            if (!typeSelect) return;
+
+            function syncTypeUI() {
+                const isComplimentary = typeSelect.value === 'complimentary';
+                if (note) note.classList.toggle('hidden', !isComplimentary);
+                if (pricingFields) pricingFields.classList.toggle('hidden', isComplimentary);
+                if (priceInput) {
+                    priceInput.required = !isComplimentary;
+                    if (isComplimentary) priceInput.value = 0;
+                }
+                if (feeInput && isComplimentary) {
+                    feeInput.value = 0;
+                }
+            }
+
+            typeSelect.addEventListener('change', syncTypeUI);
+            syncTypeUI();
+        });
+    </script>
 </x-app-layout>

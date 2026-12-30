@@ -41,7 +41,7 @@ class TenantPublicController extends Controller
 
         // 3. Base published events query for this tenant
         $baseQuery = Event::with(['ticketCategories' => function ($q) {
-            $q->where('is_active', true)->orderBy('price', 'asc');
+            $q->where('is_active', true)->public()->orderBy('price', 'asc');
         }])
         ->where('tenant_id', $tenant->id)
         ->where('status', 'published');

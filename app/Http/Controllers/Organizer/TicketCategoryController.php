@@ -23,7 +23,8 @@ class TicketCategoryController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'price' => $event->is_free ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
+            'type' => 'nullable|in:regular,complimentary',
+            'price' => ($event->is_free || $request->input('type') === 'complimentary') ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
             'service_fee' => 'nullable|numeric|min:0',
             'nik_restriction' => 'nullable|string|max:255',
             'nik_restriction_message' => 'nullable|string|max:255',
@@ -37,10 +38,11 @@ class TicketCategoryController extends Controller
         ]);
 
         $data = $validated;
+        $data['type'] = $validated['type'] ?? 'regular';
         $data['event_id'] = $event->id;
         $data['tenant_id'] = $event->tenant_id;
         $data['hex_color'] = !empty($data['hex_color']) ? $data['hex_color'] : '#6366F1';
-        if ($event->is_free) {
+        if ($event->is_free || $data['type'] === 'complimentary') {
             $data['price'] = 0;
             $data['service_fee'] = 0;
         } else {
@@ -76,7 +78,8 @@ class TicketCategoryController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'price' => $event->is_free ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
+            'type' => 'nullable|in:regular,complimentary',
+            'price' => ($event->is_free || $request->input('type') === 'complimentary') ? 'nullable|numeric|min:0' : 'required|numeric|min:0',
             'service_fee' => 'nullable|numeric|min:0',
             'nik_restriction' => 'nullable|string|max:255',
             'nik_restriction_message' => 'nullable|string|max:255',
@@ -90,7 +93,8 @@ class TicketCategoryController extends Controller
         ]);
 
         $data = $validated;
-        if ($event->is_free) {
+        $data['type'] = $validated['type'] ?? 'regular';
+        if ($event->is_free || $data['type'] === 'complimentary') {
             $data['price'] = 0;
             $data['service_fee'] = 0;
         } else {

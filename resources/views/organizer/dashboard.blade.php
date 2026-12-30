@@ -159,7 +159,7 @@
             <!-- Total Hit Publik -->
             <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 group hover:shadow-md transition-all duration-300 flex items-center justify-between">
                 <div>
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Hit Publik</p>
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Dilihat Publik</p>
                     <h4 class="text-2xl font-black text-purple-600 font-outfit">{{ number_format($totalViews ?? $events->sum('views_count'), 0, ',', '.') }}</h4>
                 </div>
                 <div class="w-12 h-12 bg-purple-50 rounded-2xl flex items-center justify-center text-purple-600 group-hover:bg-purple-600 group-hover:text-white transition-all duration-300">

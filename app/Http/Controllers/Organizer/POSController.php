@@ -48,29 +48,34 @@ class POSController extends Controller
             return redirect()->route('organizer.pos.index')->with('error', 'Penjualan tiket POS hanya tersedia untuk event yang aktif (published atau private).');
         }
 
+        $category = TicketCategory::where('event_id', $event->id)
+            ->where('tenant_id', $event->tenant_id)
+            ->where('is_active', true)
+            ->findOrFail($request->input('ticket_category_id'));
+
+        $isComplimentary = $category->isComplimentary();
+
         $validated = $request->validate([
             'ticket_category_id' => 'required|exists:ticket_categories,id',
             'quantity' => 'required|integer|min:1|max:100',
             'customer_name' => 'required|string|max:255',
-            'customer_phone' => 'required|string|max:30',
+            'customer_phone' => $isComplimentary ? 'nullable|string|max:30' : 'required|string|max:30',
             'customer_email' => 'required|email|max:255',
             'customer_nik' => 'nullable|string|max:32',
-            'payment_method' => 'required|in:Tunai,QRIS',
+            'payment_method' => $isComplimentary ? 'nullable|in:Tunai,QRIS,Complimentary' : 'required|in:Tunai,QRIS',
         ]);
 
         // Normalize phone number to Fonnte format (starts with 62)
-        $phone = preg_replace('/[^0-9]/', '', $validated['customer_phone']);
-        if (str_starts_with($phone, '0')) {
-            $phone = '62' . substr($phone, 1);
-        } elseif (str_starts_with($phone, '8')) {
-            $phone = '62' . $phone;
+        $phone = '';
+        if (!empty($validated['customer_phone'])) {
+            $phone = preg_replace('/[^0-9]/', '', $validated['customer_phone']);
+            if (str_starts_with($phone, '0')) {
+                $phone = '62' . substr($phone, 1);
+            } elseif (str_starts_with($phone, '8')) {
+                $phone = '62' . $phone;
+            }
         }
         $validated['customer_phone'] = $phone;
-
-        $category = TicketCategory::where('event_id', $event->id)
-            ->where('tenant_id', $event->tenant_id)
-            ->where('is_active', true)
-            ->findOrFail($validated['ticket_category_id']);
 
         if ($category->sold_count + $validated['quantity'] > $category->quota) {
             return back()->withInput()->with('error', 'Jumlah tiket melebihi sisa kuota kategori.');
@@ -84,8 +89,8 @@ class POSController extends Controller
             return back()->withInput()->with('error', 'Penjualan tiket kategori ini sudah berakhir.');
         }
 
-        // Handle QRIS Payment via WAGO Gateway
-        if ($validated['payment_method'] === 'QRIS') {
+        // Handle QRIS Payment via WAGO Gateway (never for complimentary tickets)
+        if (!$isComplimentary && $validated['payment_method'] === 'QRIS') {
             $referenceNo = 'POS-' . date('Ymd') . '-' . strtoupper(Str::random(6));
             $serviceFee = (float) ($category->service_fee ?? 0) * $validated['quantity'];
             $totalAmount = (int) (($category->price + ($category->service_fee ?? 0)) * $validated['quantity']);
@@ -147,20 +152,21 @@ class POSController extends Controller
             return back()->withInput()->with('error', $wagoResult['message'] ?? 'Gagal membuat sesi pembayaran QRIS WAGO.');
         }
 
-        // Handle Tunai (Cash) Payment
+        // Handle Tunai (Cash) or Complimentary issuance
         $transaction = null;
         $tickets = collect();
 
-        DB::transaction(function () use ($event, $category, $validated, &$transaction, &$tickets) {
-            $serviceFee = (float) ($category->service_fee ?? 0) * $validated['quantity'];
-            $totalAmount = (int) (($category->price + ($category->service_fee ?? 0)) * $validated['quantity']);
+        DB::transaction(function () use ($event, $category, $validated, $isComplimentary, &$transaction, &$tickets) {
+            $serviceFee = $isComplimentary ? 0 : (float) ($category->service_fee ?? 0) * $validated['quantity'];
+            $totalAmount = $isComplimentary ? 0 : (int) (($category->price + ($category->service_fee ?? 0)) * $validated['quantity']);
+            $refPrefix = $isComplimentary ? 'COMP-' : 'POS-';
 
             $transaction = Transaction::create([
                 'tenant_id' => $event->tenant_id,
                 'event_id' => $event->id,
                 'ticket_category_id' => $category->id,
                 'quantity' => $validated['quantity'],
-                'reference_no' => 'POS-' . date('Ymd') . '-' . strtoupper(Str::random(6)),
+                'reference_no' => $refPrefix . date('Ymd') . '-' . strtoupper(Str::random(6)),
                 'customer_name' => $validated['customer_name'],
                 'customer_email' => $validated['customer_email'],
                 'customer_phone' => $validated['customer_phone'],
@@ -169,7 +175,7 @@ class POSController extends Controller
                 'service_fee' => $serviceFee,
                 'total_amount' => $totalAmount,
                 'payment_status' => 'paid',
-                'payment_method' => 'Tunai',
+                'payment_method' => $isComplimentary ? 'Complimentary' : 'Tunai',
                 'channel' => 'pos',
                 'processed_by' => auth()->id(),
                 'paid_at' => now(),
@@ -206,11 +212,13 @@ class POSController extends Controller
 
         $flow = $event->purchase_flow ?? 'redeem';
 
-        if ($flow === 'print') {
+        if (!$isComplimentary && $flow === 'print') {
             return redirect()->route('organizer.pos.print', $transaction);
         }
 
-        if ($flow === 'both') {
+        if ($isComplimentary) {
+            $message = 'Tiket Complimentary berhasil diterbitkan dan E-Voucher telah dikirim ke email ' . $validated['customer_email'] . '.';
+        } elseif ($flow === 'both') {
             $message = 'Transaksi berhasil. E-Voucher telah dibuat dan siap dikirim via WhatsApp.';
         } elseif ($flow === 'evoucher') {
             $message = 'Transaksi berhasil. E-Voucher telah dibuat dan QR dapat discan di gate.';
@@ -220,7 +228,7 @@ class POSController extends Controller
 
         $activeTicket = $tickets->first();
         $waUrl = null;
-        if ($activeTicket && ($flow === 'both' || $flow === 'evoucher')) {
+        if ($activeTicket && !empty($validated['customer_phone']) && ($flow === 'both' || $flow === 'evoucher')) {
             $ticketCode = $activeTicket->ticket_code;
             $categoryName = $category->name;
             $eventName = $event->name;

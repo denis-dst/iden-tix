@@ -38,7 +38,7 @@ class KioskController extends Controller
                 ->where('slug', $event_slug)
                 ->with([
                     'ticketCategories' => function ($q) {
-                        $q->where('is_active', true)->orderBy('sort_order')->orderBy('price');
+                        $q->where('is_active', true)->public()->orderBy('sort_order')->orderBy('price');
                     }
                 ])
                 ->firstOrFail();
@@ -47,7 +47,7 @@ class KioskController extends Controller
                 ->whereIn('status', ['published', 'private'])
                 ->with([
                     'ticketCategories' => function ($q) {
-                        $q->where('is_active', true)->orderBy('sort_order')->orderBy('price');
+                        $q->where('is_active', true)->public()->orderBy('sort_order')->orderBy('price');
                     }
                 ])
                 ->orderByDesc('event_start_date')
@@ -55,8 +55,9 @@ class KioskController extends Controller
 
             if (!$event) {
                 // Fallback to any event in the tenant or system
-                $event = Event::where('tenant_id', $tenant->id)->with('ticketCategories')->first()
-                    ?: Event::with('ticketCategories')->firstOrFail();
+                $fallbackQuery = fn ($q) => $q->where('is_active', true)->public()->orderBy('sort_order')->orderBy('price');
+                $event = Event::where('tenant_id', $tenant->id)->with(['ticketCategories' => $fallbackQuery])->first()
+                    ?: Event::with(['ticketCategories' => $fallbackQuery])->firstOrFail();
             }
         }
 
@@ -137,6 +138,13 @@ class KioskController extends Controller
 
                 $cat = TicketCategory::where('event_id', $event->id)->findOrFail($item['category_id']);
 
+                if ($cat->isComplimentary()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Kategori {$cat->name} hanya tersedia melalui penjualan langsung oleh tenant.",
+                    ], 422);
+                }
+
                 // Check quota per category
                 if (($cat->sold_count + $qty) > $cat->quota) {
                     return response()->json([
@@ -165,6 +173,13 @@ class KioskController extends Controller
         } elseif (!empty($validated['ticket_category_id'])) {
             $cat = TicketCategory::where('event_id', $event->id)->findOrFail($validated['ticket_category_id']);
             $qty = (int) ($validated['quantity'] ?? 1);
+
+            if ($cat->isComplimentary()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Kategori {$cat->name} hanya tersedia melalui penjualan langsung oleh tenant.",
+                ], 422);
+            }
 
             if (($cat->sold_count + $qty) > $cat->quota) {
                 return response()->json([

@@ -1038,10 +1038,19 @@
                                             <div class="w-3 h-12 rounded-full"
                                                 style="background-color: {{ $category->hex_color ?? '#6366F1' }}"></div>
                                             <div>
-                                                <h4 class="font-bold text-gray-800 text-lg">{{ $category->name }}</h4>
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <h4 class="font-bold text-gray-800 text-lg">{{ $category->name }}</h4>
+                                                    @if($category->isComplimentary())
+                                                        <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">Complimentary</span>
+                                                    @endif
+                                                </div>
                                                 <div class="flex flex-wrap items-center gap-2 mt-1">
-                                                    <span class="text-sm font-bold text-gray-700">Rp
-                                                        {{ number_format($category->price, 0, ',', '.') }}</span>
+                                                    @if($category->isComplimentary())
+                                                        <span class="text-sm font-bold text-emerald-600">Gratis (POS Only)</span>
+                                                    @else
+                                                        <span class="text-sm font-bold text-gray-700">Rp
+                                                            {{ number_format($category->price, 0, ',', '.') }}</span>
+                                                    @endif
                                                     @if(($category->service_fee ?? 0) > 0)
                                                         <span
                                                             class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">+
